@@ -1,12 +1,15 @@
 use crate::scope::{self, Trail};
 use crate::stereo::Monitor;
 use crate::{ScopeParams, Shared, View};
-use nih_plug::prelude::*;
-use nih_plug_egui::egui::{
+use nice_plug::{context::gui::GuiContext, editor::dpi::LogicalSize, prelude::*};
+use egui::{
     self, Align2, Color32, ColorImage, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke,
     TextureHandle, TextureOptions, Vec2,
 };
-use nih_plug_egui::{create_egui_editor, resizable_window::ResizableWindow};
+use nice_plug_egui::{
+    create_egui_editor, resizable_window::ResizableWindow, EguiEditor, EguiEditorState,
+    EguiNiceSettings, NiceEguiApp, RepaintNotifier,
+};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -67,7 +70,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             trail: Trail::new(TRAIL_SIZE),
-            image: ColorImage::new([TRAIL_SIZE, TRAIL_SIZE], Color32::TRANSPARENT),
+            image: ColorImage::filled([TRAIL_SIZE, TRAIL_SIZE], Color32::TRANSPARENT),
             texture: None,
             cursor: 0,
             last: None,
@@ -195,59 +198,109 @@ fn glow(t: f32) -> Color32 {
     }
 }
 
-pub fn create(params: Arc<ScopeParams>, shared: Arc<Shared>) -> Option<Box<dyn Editor>> {
-    let egui_state = params.editor_state.clone();
+const WINDOW_SIZE: LogicalSize<f32> = LogicalSize::new(900.0, 560.0);
+const MIN_SIZE: LogicalSize<f32> = LogicalSize::new(760.0, 480.0);
+
+pub type Editor = EguiEditor<ScopeEditor>;
+
+pub fn default_state() -> Arc<EguiEditorState> {
+    EguiEditorState::from_size(WINDOW_SIZE, 1.0)
+}
+
+pub fn create(
+    editor_state: Arc<EguiEditorState>,
+    params: Arc<ScopeParams>,
+    shared: Arc<Shared>,
+) -> Option<Editor> {
     create_egui_editor(
-        params.editor_state.clone(),
-        State::default(),
-        |ctx, _| {
-            let mut style = (*ctx.style()).clone();
-            style.visuals = egui::Visuals::dark();
-            style.visuals.panel_fill = BACKGROUND;
-            style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.6);
-            ctx.set_style(style);
-        },
-        move |ctx, setter, state| {
-            ctx.request_repaint();
-            let dt = ctx.input(|i| i.stable_dt).min(0.1);
-            state.update_scope(&shared, &params, dt);
-            state.update_meters(&shared, dt);
-
-            ResizableWindow::new("resize")
-                .min_size(Vec2::new(760.0, 480.0))
-                .show(ctx, &egui_state, |ui| {
-                    egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
-                        top_bar(ui, setter, &params, state);
-                        ui.add_space(6.0);
-                        knobs(ui, setter, &params);
-                        ui.add_space(8.0);
-
-                        let full = ui.available_rect_before_wrap();
-                        ui.allocate_rect(full, Sense::hover());
-                        let meters_rect = Rect::from_min_max(
-                            Pos2::new(full.right() - METERS_WIDTH, full.top()),
-                            full.max,
-                        );
-                        let left = Rect::from_min_max(
-                            full.min,
-                            Pos2::new(meters_rect.left() - 10.0, full.bottom()),
-                        );
-                        let bars_height = 92.0;
-                        let scope_rect = Rect::from_min_max(
-                            left.min,
-                            Pos2::new(left.right(), left.bottom() - bars_height - 8.0),
-                        );
-                        let bars_rect = Rect::from_min_max(
-                            Pos2::new(left.left(), scope_rect.bottom() + 8.0),
-                            left.max,
-                        );
-                        scope_panel(ui, scope_rect, &params, state);
-                        bars(ui, bars_rect, state);
-                        meters(ui, meters_rect, state);
-                    });
-                });
+        editor_state,
+        RepaintNotifier::new(),
+        EguiNiceSettings::new().with_resize_hint(ResizeHint::resizable().with_min_logical_size(MIN_SIZE)),
+        ScopeEditor {
+            params,
+            shared,
+            gui: None,
+            state: State::default(),
         },
     )
+}
+
+pub struct ScopeEditor {
+    params: Arc<ScopeParams>,
+    shared: Arc<Shared>,
+    /// Only set while the window is open.
+    gui: Option<GuiContext>,
+    state: State,
+}
+
+impl NiceEguiApp for ScopeEditor {
+    fn build(
+        &mut self,
+        ctx: egui::Context,
+        gui: GuiContext,
+        _frame: &mut nice_plug_egui::Frame,
+    ) -> Result<(), nice_plug_egui::baseview::HandlerError> {
+        let mut style = (*ctx.global_style()).clone();
+        style.visuals = egui::Visuals::dark();
+        style.visuals.panel_fill = BACKGROUND;
+        style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.6);
+        ctx.set_global_style(style);
+        self.gui = Some(gui);
+        Ok(())
+    }
+
+    fn editor_closed(&mut self) {
+        self.gui = None;
+        // The texture belongs to the closed window's egui context.
+        self.state.texture = None;
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut nice_plug_egui::Frame) {
+        let Some(gui) = self.gui.as_ref() else {
+            return;
+        };
+        let setter = &gui.param_setter();
+        let (params, shared, state) = (&*self.params, &*self.shared, &mut self.state);
+
+        ui.ctx().request_repaint();
+        let dt = ui.input(|i| i.stable_dt).min(0.1);
+        state.update_scope(&shared, &params, dt);
+        state.update_meters(&shared, dt);
+
+        ResizableWindow::new("resize")
+            .min_size(Vec2::new(MIN_SIZE.width, MIN_SIZE.height))
+            .show(ui, |ui| {
+                egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
+                    top_bar(ui, setter, &params, state);
+                    ui.add_space(6.0);
+                    knobs(ui, setter, &params);
+                    ui.add_space(8.0);
+
+                    let full = ui.available_rect_before_wrap();
+                    ui.allocate_rect(full, Sense::hover());
+                    let meters_rect = Rect::from_min_max(
+                        Pos2::new(full.right() - METERS_WIDTH, full.top()),
+                        full.max,
+                    );
+                    let left = Rect::from_min_max(
+                        full.min,
+                        Pos2::new(meters_rect.left() - 10.0, full.bottom()),
+                    );
+                    let bars_height = 92.0;
+                    let scope_rect = Rect::from_min_max(
+                        left.min,
+                        Pos2::new(left.right(), left.bottom() - bars_height - 8.0),
+                    );
+                    let bars_rect = Rect::from_min_max(
+                        Pos2::new(left.left(), scope_rect.bottom() + 8.0),
+                        left.max,
+                    );
+                    scope_panel(ui, scope_rect, &params, state);
+                    bars(ui, bars_rect, state);
+                    meters(ui, meters_rect, state);
+                });
+            });
+    }
 }
 
 fn set<P: Param>(setter: &ParamSetter, param: &P, value: P::Plain) {
@@ -350,7 +403,7 @@ fn knob(
     dimmed: bool,
 ) {
     let knob_rect = Rect::from_min_size(area.min, Vec2::splat(area.height()));
-    let id = ui.id().with(label);
+    let id = ui.scope_id().with(label);
     let response = ui.interact(knob_rect, id, Sense::click_and_drag());
 
     if response.double_clicked() {
@@ -687,7 +740,7 @@ fn meters(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
             );
         }
         let max_rect = Rect::from_center_size(Pos2::new(bar.center().x, inner.bottom() - 10.0), Vec2::new(bar_width + gap, 20.0));
-        let response = ui.interact(max_rect, ui.id().with(("max", i)), Sense::click());
+        let response = ui.interact(max_rect, ui.scope_id().with(("max", i)), Sense::click());
         painter.text(
             max_rect.center(),
             Align2::CENTER_CENTER,
