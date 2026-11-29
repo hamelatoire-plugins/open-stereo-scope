@@ -8,7 +8,7 @@ The correlation, width, balance and peaks are measured on the audio thread by `S
 
 Nothing here has to see the whole programme, unlike integrated loudness, so the plugin only measures and fills the sample ring while its window is open. With the window closed, `process` only applies the monitor mode and the gain.
 
-It stays real-time safe because the ring is allocated when the plugin is created and the meter when the sample rate is set, and nih-plug's `assert_process_allocs` fails debug builds that allocate during `process`.
+It stays real-time safe because the ring is allocated when the plugin is created and the meter when the sample rate is set, and nice-plug's `assert_process_allocs` fails debug builds that allocate during `process`.
 
 ## Consequences
 

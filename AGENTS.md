@@ -1,6 +1,6 @@
 # Open Stereo Scope
 
-A stereo scope and correlation meter plugin (VST3 and CLAP, plus an Audio Unit on macOS) in Rust, built with nih-plug and egui. `README.md` covers the features, how to build it and the release process. `docs/adr/` records why things are the way they are: read the ADR before changing what it covers. An ADR marked `proposed` isn't built on `main`.
+A stereo scope and correlation meter plugin (VST3 and CLAP, plus an Audio Unit on macOS) in Rust, built with nice-plug and egui. `README.md` covers the features, how to build it and the release process. `docs/adr/` records why things are the way they are: read the ADR before changing what it covers. An ADR marked `proposed` isn't built on `main`.
 
 ## Commands
 
@@ -17,7 +17,7 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - **Real-time safe `process`:** the meters and the sample ring run on the audio thread (ADR 0004). Allocate every buffer when the plugin is created or the sample rate is set, and never lock there. Only `process` writes `SampleRing` (ADR 0003). `assert_process_allocs` fails debug builds that allocate in `process`, so test with a debug build after touching that path.
 - **The scope and meters show the input:** the monitor mode and the output gain only change what leaves the plugin (ADR 0006).
 - **Saved identities are permanent:** hosts save the parameter `#[id]`s, the `Monitor` and `View` variant `#[id]`s, `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0010) and the installer's `AppId` (ADR 0009). Renaming one breaks every saved session or install, so add new ones beside the old ones.
-- **GPL-3.0-or-later:** nih-plug's VST3 bindings are GPLv3 (ADR 0002). A new dependency needs a GPL-compatible licence.
+- **GPL-3.0-or-later:** the project's licence (ADR 0002). A new dependency needs a GPL-compatible licence.
 
 ## Pull requests
 

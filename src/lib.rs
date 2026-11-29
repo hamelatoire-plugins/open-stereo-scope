@@ -1,5 +1,5 @@
-use nih_plug::prelude::*;
-use nih_plug_egui::EguiState;
+use nice_plug::prelude::*;
+use nice_plug_egui::EguiEditorState;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -38,16 +38,14 @@ pub enum View {
 
 pub struct ScopePlugin {
     params: Arc<ScopeParams>,
+    editor_state: Arc<EguiEditorState>,
     shared: Arc<Shared>,
-    /// Created in `initialize()`, once the sample rate is known.
+    /// Created in `activate()`, once the sample rate is known.
     meter: Option<StereoMeter>,
 }
 
 #[derive(Params)]
 pub struct ScopeParams {
-    #[persist = "editor-state"]
-    editor_state: Arc<EguiState>,
-
     /// What leaves the plugin: the input as is, or one of its parts on both channels.
     #[id = "monitor"]
     pub monitor: EnumParam<Monitor>,
@@ -73,7 +71,6 @@ pub struct ScopeParams {
 impl Default for ScopeParams {
     fn default() -> Self {
         Self {
-            editor_state: EguiState::from_size(900, 560),
             monitor: EnumParam::new("Monitor", Monitor::Stereo),
             output: FloatParam::new(
                 "Output",
@@ -119,6 +116,7 @@ impl Default for ScopePlugin {
     fn default() -> Self {
         Self {
             params: Arc::new(ScopeParams::default()),
+            editor_state: editor::default_state(),
             shared: Arc::new(Shared {
                 ring: SampleRing::new(RING_PAIRS),
                 peaks: Default::default(),
@@ -162,6 +160,7 @@ impl Plugin for ScopePlugin {
         ..AudioIOLayout::const_default()
     }];
 
+    type Editor = editor::Editor;
     type SysExMessage = ();
     type BackgroundTask = ();
 
@@ -169,15 +168,15 @@ impl Plugin for ScopePlugin {
         self.params.clone()
     }
 
-    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        editor::create(self.params.clone(), self.shared.clone())
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Self::Editor> {
+        editor::create(self.editor_state.clone(), self.params.clone(), self.shared.clone())
     }
 
-    fn initialize(
+    fn activate(
         &mut self,
         _audio_io_layout: &AudioIOLayout,
         buffer_config: &BufferConfig,
-        _context: &mut impl InitContext<Self>,
+        _context: &mut impl ActivateContext<Self>,
     ) -> bool {
         self.meter = Some(StereoMeter::new(buffer_config.sample_rate, METER_SECONDS));
         true
@@ -197,7 +196,7 @@ impl Plugin for ScopePlugin {
     ) -> ProcessStatus {
         // Measuring only matters while someone can see the result. The monitor mode and the
         // gain always apply.
-        let measure = self.params.editor_state.is_open();
+        let measure = self.editor_state.is_open();
         let monitor = self.params.monitor.value();
 
         for mut samples in buffer.iter_samples() {
@@ -246,5 +245,5 @@ impl Vst3Plugin for ScopePlugin {
         &[Vst3SubCategory::Fx, Vst3SubCategory::Analyzer];
 }
 
-nih_export_clap!(ScopePlugin);
-nih_export_vst3!(ScopePlugin);
+nice_export_clap!(ScopePlugin);
+nice_export_vst3!(ScopePlugin);

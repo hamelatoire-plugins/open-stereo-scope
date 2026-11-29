@@ -1,7 +1,7 @@
 # Open Stereo Scope
 
 A stereo scope and correlation meter plugin, in VST3 and CLAP formats (plus Audio Unit on
-macOS), written in Rust with [nih-plug](https://github.com/robbert-vdh/nih-plug) and egui.
+macOS), written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug) and egui.
 
 <img src="docs/screenshots/plugin-scope.png" alt="The scope showing a mostly mono mix, with correlation, balance, level and width meters" width="720">
 
@@ -130,5 +130,4 @@ then opens a pull request for whatever is out of date.
 
 ## Licence
 
-GPL-3.0-or-later; see `COPYING`. nih-plug's VST3 bindings are GPLv3, so a VST3 build has to be
-GPL-compatible.
+GPL-3.0-or-later; see `COPYING`.

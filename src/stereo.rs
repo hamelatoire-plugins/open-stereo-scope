@@ -2,7 +2,7 @@
 //! the scope draws from. Everything allocates in `new()`, so the per-sample paths are safe on the
 //! audio thread.
 
-use nih_plug::prelude::Enum;
+use nice_plug::prelude::Enum;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 /// Energy below this counts as silence, so the ratios never divide by zero.
