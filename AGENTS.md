@@ -16,7 +16,7 @@ Check changes to the editor in a host or the standalone, since the tests only co
 
 - **Real-time safe `process`:** the meters and the sample ring run on the audio thread (ADR 0004). Allocate every buffer when the plugin is created or the sample rate is set, and never lock there. Only `process` writes `SampleRing` (ADR 0003). `assert_process_allocs` fails debug builds that allocate in `process`, so test with a debug build after touching that path.
 - **The scope and meters show the input:** the monitor mode and the output gain only change what leaves the plugin (ADR 0006).
-- **Saved identities are permanent:** hosts save the parameter `#[id]`s, the `Monitor` and `View` variant `#[id]`s, `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0010), the installer's `AppId` (ADR 0009) and the macOS package identifiers (ADR 0012). Renaming one breaks every saved session or install, so add new ones beside the old ones.
+- **Saved identities are permanent:** hosts save the parameter `#[id]`s, the `Monitor` and `View` variant `#[id]`s, `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0010), the installer's `AppId` (ADR 0009) and the macOS package identifiers (ADR 0012) and the Linux package names (ADR 0013). Renaming one breaks every saved session or install, so add new ones beside the old ones.
 - **GPL-3.0-or-later:** the project's licence (ADR 0002). A new dependency needs a GPL-compatible licence.
 
 ## Pull requests
