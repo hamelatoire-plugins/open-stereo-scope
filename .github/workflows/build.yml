@@ -24,7 +24,7 @@ jobs:
   # the next patch version.
   version:
     name: Version
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux-orbstack]
     permissions:
       contents: read
       pull-requests: read
@@ -97,11 +97,11 @@ jobs:
       matrix:
         include:
           - { name: windows, os: windows-latest }
-          - { name: linux, os: ubuntu-22.04 }
-          # ARM64 Linux (Raspberry Pi, Asahi Linux, ARM laptops), on GitHub's ARM runner.
-          - { name: linux-arm64, os: ubuntu-22.04-arm }
+          - { name: linux, os: [self-hosted, linux-orbstack] }
+          # ARM64 Linux (Raspberry Pi, Asahi Linux, ARM laptops), on the org's arm64 OrbStack VM.
+          - { name: linux-arm64, os: [self-hosted, linux-orbstack-arm64] }
           # Built for both Apple Silicon and Intel, then joined into one universal bundle.
-          - { name: macos-universal, os: macos-latest }
+          - { name: macos-universal, os: [self-hosted, macos-native] }
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -181,6 +181,10 @@ jobs:
         run: |
           pkg=$(ls target/installer/*-macos.pkg)
           installer -pkginfo -pkg "$pkg"
+          if ! sudo -n true 2>/dev/null; then
+            echo "::notice::No passwordless sudo on this runner: the package was checked without installing it"
+            exit 0
+          fi
           ids='com\.hamelatoire\.open-stereo-scope\..*'
           cat > "$RUNNER_TEMP/changes.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -240,7 +244,7 @@ jobs:
     name: Linux package (.deb)
     if: needs.version.outputs.build == 'true'
     needs: [version, build]
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, linux-orbstack]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -270,7 +274,7 @@ jobs:
     name: Linux package (.rpm)
     if: needs.version.outputs.build == 'true'
     needs: [version, build]
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, linux-orbstack]
     container: fedora:latest
     steps:
       - uses: actions/checkout@v7
@@ -299,11 +303,18 @@ jobs:
           path: target/installer/*.rpm
           if-no-files-found: error
 
+      # The container runs as root, so it leaves root's files in the workspace. The VM keeps
+      # its workspace between jobs, so give them back to the runner's user or its next checkout
+      # can't clean them up.
+      - name: Give the workspace back to the runner
+        if: always()
+        run: chown -R --reference="$GITHUB_WORKSPACE/.." "$GITHUB_WORKSPACE"
+
   packages-arch:
     name: Linux package (Arch)
     if: needs.version.outputs.build == 'true'
     needs: [version, build]
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, linux-orbstack]
     container: archlinux:latest
     steps:
       - uses: actions/checkout@v7
@@ -335,6 +346,13 @@ jobs:
           path: target/installer/*.pkg.tar.zst
           if-no-files-found: error
 
+      # The container runs as root, so it leaves root's files in the workspace. The VM keeps
+      # its workspace between jobs, so give them back to the runner's user or its next checkout
+      # can't clean them up.
+      - name: Give the workspace back to the runner
+        if: always()
+        run: chown -R --reference="$GITHUB_WORKSPACE/.." "$GITHUB_WORKSPACE"
+
   # The same packages for ARM64 Linux, from the linux-arm64 bundles. The .deb and .rpm are built
   # and installed on GitHub's ARM runner. Docker Hub has no ARM64 archlinux image, so the Arch
   # package is built for aarch64 in the x86_64 container and not installed. These jobs have names
@@ -343,7 +361,7 @@ jobs:
     name: Linux package (.deb, ARM64)
     if: needs.version.outputs.build == 'true'
     needs: [version, build]
-    runs-on: ubuntu-22.04-arm
+    runs-on: [self-hosted, linux-orbstack-arm64]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -373,7 +391,7 @@ jobs:
     name: Linux package (.rpm, ARM64)
     if: needs.version.outputs.build == 'true'
     needs: [version, build]
-    runs-on: ubuntu-22.04-arm
+    runs-on: [self-hosted, linux-orbstack-arm64]
     container: fedora:latest
     steps:
       - uses: actions/checkout@v7
@@ -402,11 +420,18 @@ jobs:
           path: target/installer/*.rpm
           if-no-files-found: error
 
+      # The container runs as root, so it leaves root's files in the workspace. The VM keeps
+      # its workspace between jobs, so give them back to the runner's user or its next checkout
+      # can't clean them up.
+      - name: Give the workspace back to the runner
+        if: always()
+        run: chown -R --reference="$GITHUB_WORKSPACE/.." "$GITHUB_WORKSPACE"
+
   packages-arch-arm64:
     name: Linux package (Arch, ARM64)
     if: needs.version.outputs.build == 'true'
     needs: [version, build]
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, linux-orbstack]
     container: archlinux:latest
     steps:
       - uses: actions/checkout@v7
@@ -429,11 +454,18 @@ jobs:
           path: target/installer/*.pkg.tar.zst
           if-no-files-found: error
 
+      # The container runs as root, so it leaves root's files in the workspace. The VM keeps
+      # its workspace between jobs, so give them back to the runner's user or its next checkout
+      # can't clean them up.
+      - name: Give the workspace back to the runner
+        if: always()
+        run: chown -R --reference="$GITHUB_WORKSPACE/.." "$GITHUB_WORKSPACE"
+
   release:
     name: Release
     if: needs.version.outputs.release == 'true'
     needs: [version, build, packages-deb, packages-rpm, packages-arch, packages-deb-arm64, packages-rpm-arm64, packages-arch-arm64]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux-orbstack]
     permissions:
       contents: write
     steps:
